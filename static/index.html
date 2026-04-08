@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jira Story Fetcher | Premium Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <meta name="description" content="A premium tool to fetch and display Jira stories using API keys.">
+</head>
+<body>
+    <div class="cosmos-bg"></div>
+    
+    <main class="app-container">
+        <header class="hero">
+            <h1>Jira<span>Story</span>Fetcher</h1>
+            <p>Connect and retrieve issue details with a single click.</p>
+        </header>
+
+        <section class="grid-layout">
+            <!-- Configuration Card -->
+            <div class="glass-card config-card">
+                <div class="card-header">
+                    <h2>Configuration</h2>
+                    <div class="dot-deco"></div>
+                </div>
+                
+                <form id="fetchForm">
+                    <div class="input-group">
+                        <label for="project_url">Project URL</label>
+                        <input type="url" id="project_url" placeholder="https://your-domain.atlassian.net" required>
+                    </div>
+
+                    <div class="row">
+                        <div class="input-group">
+                            <label for="email">Email / Username</label>
+                            <input type="text" id="email" placeholder="user@example.com" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="story_id">Story ID</label>
+                            <input type="text" id="story_id" placeholder="PROJ-123" required>
+                        </div>
+                    </div>
+
+                    <div class="input-group">
+                        <label for="api_key">Jira API Key (Token)</label>
+                        <input type="password" id="api_key" placeholder="Paste your API token here" required>
+                    </div>
+
+                    <button type="submit" id="fetchBtn">
+                        <span class="btn-text">Fetch Story</span>
+                        <div class="loader" id="loader"></div>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Result Card -->
+            <div class="glass-card result-card" id="resultCard">
+                <div class="empty-state" id="emptyState">
+                    <div class="icon-pulse">🔍</div>
+                    <p>Enter details and click fetch to see story information.</p>
+                </div>
+
+                <div class="story-content hidden" id="storyContent">
+                    <div class="story-header">
+                        <span id="res_key" class="badge">KEY-123</span>
+                        <h3 id="res_summary">Story Summary</h3>
+                    </div>
+                    
+                    <div class="story-details">
+                        <div class="detail-item">
+                            <span class="label">Status</span>
+                            <span id="res_status" class="status-pill">To Do</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="label">Priority</span>
+                            <span id="res_priority">Medium</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="label">Assignee</span>
+                            <span id="res_assignee">Unassigned</span>
+                        </div>
+                    </div>
+
+                    <div class="story-description">
+                        <h4>Description</h4>
+                        <div id="res_description" class="desc-text">
+                            No description provided.
+                        </div>
+                    </div>
+                    
+                    <div class="action-buttons">
+                        <button id="toggleRaw">View Raw Data</button>
+                        <button id="genTestCase" class="btn-accent">Create Test Case</button>
+                    </div>
+                </div>
+                
+                <div class="error-container hidden" id="errorContainer">
+                    <div class="error-msg"></div>
+                </div>
+            </div>
+        </section>
+        <!-- Test Case Overlay -->
+        <div class="overlay hidden" id="testCaseOverlay">
+            <div class="glass-card test-case-card">
+                <div class="card-header">
+                    <h2>Manual Test Cases</h2>
+                    <button class="close-btn" id="closeTestCase">&times;</button>
+                </div>
+
+                <!-- Tab Navigation -->
+                <div class="tc-tabs">
+                    <button class="tc-tab active" id="tabPositive" data-tab="positive">✅ Positive Test Case</button>
+                    <button class="tc-tab" id="tabNegative" data-tab="negative">❌ Negative Test Case</button>
+                </div>
+
+                <!-- Positive Test Case -->
+                <div class="tc-panel" id="panelPositive">
+                    <div class="tc-panel-header positive">
+                        <span class="tc-badge positive-badge">POSITIVE</span>
+                        <p class="tc-hint">Validates that the system works correctly under valid conditions.</p>
+                        <div class="tc-actions">
+                            <button class="btn-copy" id="copyPositive">Copy</button>
+                            <button class="btn-download" id="dlPosTxt">⬇ TXT</button>
+                            <button class="btn-download excel" id="dlPosExcel">⬇ Excel</button>
+                            <button class="btn-script pw" id="dlPosPw">⬇ Playwright</button>
+                            <button class="btn-script sel" id="dlPosSel">⬇ Selenium</button>
+                        </div>
+                    </div>
+                    <div class="tc-display">
+                        <div class="tc-item">
+                            <label>Bug ID</label>
+                            <div class="tc-value" id="pos_bugid" contenteditable="true"></div>
+                        </div>
+                        <div class="tc-item">
+                            <label>Summary</label>
+                            <div class="tc-value" id="pos_summary" contenteditable="true"></div>
+                        </div>
+                        <div class="tc-item">
+                            <label>Steps / Text</label>
+                            <div class="tc-value" id="pos_text" contenteditable="true"></div>
+                        </div>
+                        <div class="tc-row">
+                            <div class="tc-item">
+                                <label>Expected Result</label>
+                                <div class="tc-value" id="pos_expected" contenteditable="true"></div>
+                            </div>
+                            <div class="tc-item">
+                                <label>Actual Result</label>
+                                <div class="tc-value" id="pos_actual" contenteditable="true"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Negative Test Case -->
+                <div class="tc-panel hidden" id="panelNegative">
+                    <div class="tc-panel-header negative">
+                        <span class="tc-badge negative-badge">NEGATIVE</span>
+                        <p class="tc-hint">Validates that the system handles invalid inputs or edge cases gracefully.</p>
+                        <div class="tc-actions">
+                            <button class="btn-copy negative-copy" id="copyNegative">Copy</button>
+                            <button class="btn-download" id="dlNegTxt">⬇ TXT</button>
+                            <button class="btn-download excel" id="dlNegExcel">⬇ Excel</button>
+                            <button class="btn-script pw" id="dlNegPw">⬇ Playwright</button>
+                            <button class="btn-script sel" id="dlNegSel">⬇ Selenium</button>
+                        </div>
+                    </div>
+                    <div class="tc-display">
+                        <div class="tc-item">
+                            <label>Bug ID</label>
+                            <div class="tc-value" id="neg_bugid" contenteditable="true"></div>
+                        </div>
+                        <div class="tc-item">
+                            <label>Summary</label>
+                            <div class="tc-value" id="neg_summary" contenteditable="true"></div>
+                        </div>
+                        <div class="tc-item">
+                            <label>Steps / Text</label>
+                            <div class="tc-value" id="neg_text" contenteditable="true"></div>
+                        </div>
+                        <div class="tc-row">
+                            <div class="tc-item">
+                                <label>Expected Result</label>
+                                <div class="tc-value" id="neg_expected" contenteditable="true"></div>
+                            </div>
+                            <div class="tc-item">
+                                <label>Actual Result</label>
+                                <div class="tc-value" id="neg_actual" contenteditable="true"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Raw Data Overlay -->
+        <div class="overlay hidden" id="rawOverlay">
+            <div class="glass-card raw-card">
+                <div class="card-header">
+                    <h2>Raw JSON Data</h2>
+                    <button class="close-btn" id="closeRaw">&times;</button>
+                </div>
+                <pre id="raw_json"></pre>
+            </div>
+        </div>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
