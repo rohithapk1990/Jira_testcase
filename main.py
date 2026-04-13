@@ -29,6 +29,12 @@ class TestCaseDownloadRequest(BaseModel):
     actual: str
     file_format: str    # "csv" or "txt"
 
+class OpenRouterTestGenRequest(BaseModel):
+    summary: str
+    description: str
+    api_key: str
+    story_id: str
+
 @app.post("/fetch-story")
 async def fetch_story(data: JiraFetchRequest):
     """
@@ -174,6 +180,144 @@ class AutomationDownloadRequest(BaseModel):
     summary: str
     text: str
     expected: str
+
+@app.post("/generate-ai-testcases")
+async def generate_ai_testcases(data: OpenRouterTestGenRequest):
+    """
+    Uses OpenRouter API to generate structured test cases based on Jira story details.
+    """
+    if not data.api_key:
+        raise HTTPException(status_code=400, detail="OpenRouter API Key is required for AI generation.")
+
+    url = "https://openrouter.ai/api/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {data.api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "http://127.0.0.1:8001",
+        "X-Title": "Jira Story Fetcher"
+    }
+    
+    prompt = f"""
+    You are a Senior QA Automation Engineer. Generate a comprehensive set of structured manual test cases (covering both POSITIVE and NEGATIVE scenarios) for the following Jira Story.
+    
+    STORY ID: {data.story_id}
+    SUMMARY: {data.summary}
+    DESCRIPTION: {data.description}
+    
+    Return the response in EXACTLY the following JSON format:
+    {{
+      "test_cases": [
+        {{
+          "type": "POSITIVE",
+          "summary": "...",
+          "steps": "...",
+          "expected": "..."
+        }},
+        {{
+          "type": "NEGATIVE",
+          "summary": "...",
+          "steps": "...",
+          "expected": "..."
+        }},
+        ...
+      ]
+    }}
+    
+    Ensure you cover functional requirements, edge cases, and validation logic.
+    Keep the steps clear and numbered.
+    """
+
+    payload = {
+        "model": "meta-llama/llama-3.1-70b-instruct",
+        "messages": [
+            {"role": "system", "content": "You are a helpful assistant that generates structured QA test cases in JSON format."},
+            {"role": "user", "content": prompt}
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.5
+    }
+
+    try:
+        response = requests.post(url, headers=headers, json=payload, timeout=30)
+        if response.status_code == 200:
+            return response.json()
+        else:
+            print(f"OpenRouter Error Status: {response.status_code}")
+            print(f"OpenRouter Error Body: {response.text}")
+            try:
+                err_info = response.json()
+                msg = err_info.get("error", {}).get("message", f"OpenRouter Error: {response.status_code}")
+            except:
+                msg = f"OpenRouter API Error: {response.status_code}"
+            raise HTTPException(status_code=response.status_code, detail=msg)
+    except requests.exceptions.RequestException as e:
+        print(f"Connection error to OpenRouter: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to connect to OpenRouter: {str(e)}")
+
+
+@app.post("/generate-ai-python")
+async def generate_ai_python(data: OpenRouterTestGenRequest):
+    """
+    Uses OpenRouter API to generate a full Playwright Python script based on Jira story details.
+    """
+    if not data.api_key:
+        raise HTTPException(status_code=400, detail="OpenRouter API Key is required for script generation.")
+
+    url = "https://openrouter.ai/api/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {data.api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "http://127.0.0.1:8001",
+        "X-Title": "Jira Story Fetcher"
+    }
+    
+    prompt = f"""
+    You are a Senior Automation Engineer. Write a complete, production-ready Playwright Python script using pytest for the following Jira Story.
+    
+    STORY ID: {data.story_id}
+    SUMMARY: {data.summary}
+    DESCRIPTION: {data.description}
+    
+    REQUIREMENTS:
+    1. Use pytest and playwright sync_api.
+    2. Include Allure steps for each action.
+    3. The script MUST include a fixture to run in HEADED mode (headless=False).
+    4. Implement meaningful assertions based on the story description.
+    5. Include comments explaining the steps.
+    6. Return ONLY the Python code, no markdown formatting or extra text.
+    """
+
+    payload = {
+        "model": "meta-llama/llama-3.1-70b-instruct",
+        "messages": [
+            {"role": "system", "content": "You are a specialized Python developer who only returns raw source code without markdown blocks or explanations."},
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.3
+    }
+
+    try:
+        response = requests.post(url, headers=headers, json=payload, timeout=40)
+        if response.status_code == 200:
+            res_json = response.json()
+            code = res_json["choices"][0]["message"]["content"]
+            # Remove markdown code blocks if AI included them despite instructions
+            code = code.replace("```python", "").replace("```", "").strip()
+            
+            filename = f"test_{data.story_id.lower().replace('-', '_')}_ai_pw.py"
+            return StreamingResponse(
+                io.BytesIO(code.encode("utf-8")),
+                media_type="text/x-python; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+            )
+        else:
+            print(f"OpenRouter Script Gen Error Status: {response.status_code}")
+            print(f"OpenRouter Script Gen Error Body: {response.text}")
+            raise HTTPException(status_code=response.status_code, detail=f"OpenRouter API Error: {response.status_code}")
+    except Exception as e:
+        print(f"Exception during AI script generation: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.post("/download-automation")
 async def download_automation(data: AutomationDownloadRequest):

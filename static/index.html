@@ -19,6 +19,23 @@
             <p>Connect and retrieve issue details with a single click.</p>
         </header>
 
+        <!-- AI Configuration Section (Full Width) -->
+        <section class="ai-setup-container">
+            <div class="glass-card ai-setup-card">
+                <div class="card-header">
+                    <h2>AI Intelligence</h2>
+                    <div class="ai-status-dot"></div>
+                </div>
+                <div class="input-group">
+                    <label for="openrouter_api_key">OpenRouter API Key</label>
+                    <div class="ai-input-wrapper">
+                        <input type="text" id="openrouter_api_key" placeholder="Paste your OpenRouter API key (Required for AI Manual TCs and AI Playwright Scripts)">
+                        <span class="ai-badge">OpenRouter</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <section class="grid-layout">
             <!-- Configuration Card -->
             <div class="glass-card config-card">
@@ -92,8 +109,9 @@
                     </div>
                     
                     <div class="action-buttons">
-                        <button id="toggleRaw">View Raw Data</button>
-                        <button id="genTestCase" class="btn-accent">Create Test Case</button>
+                        <button id="toggleRaw" class="btn-ghost">View Raw Data</button>
+                        <button id="genManualTC" class="btn-accent">1. Generate Manual Testcases</button>
+                        <button id="genPlaywrightScript" class="btn-accent-blue">2. Generate Playwright Scripts</button>
                     </div>
                 </div>
                 
@@ -107,7 +125,12 @@
             <div class="glass-card test-case-card">
                 <div class="card-header">
                     <h2>Manual Test Cases</h2>
-                    <button class="close-btn" id="closeTestCase">&times;</button>
+                    <div class="header-actions">
+                        <div class="mini-input-group">
+                            <input type="password" id="overlay_openrouter_key" placeholder="OpenRouter Key">
+                        </div>
+                        <button class="close-btn" id="closeTestCase">&times;</button>
+                    </div>
                 </div>
 
                 <!-- Tab Navigation -->
@@ -121,37 +144,9 @@
                     <div class="tc-panel-header positive">
                         <span class="tc-badge positive-badge">POSITIVE</span>
                         <p class="tc-hint">Validates that the system works correctly under valid conditions.</p>
-                        <div class="tc-actions">
-                            <button class="btn-copy" id="copyPositive">Copy</button>
-                            <button class="btn-download" id="dlPosTxt">⬇ TXT</button>
-                            <button class="btn-download excel" id="dlPosExcel">⬇ Excel</button>
-                            <button class="btn-script pw" id="dlPosPw">⬇ Playwright</button>
-                            <button class="btn-script sel" id="dlPosSel">⬇ Selenium</button>
-                        </div>
                     </div>
-                    <div class="tc-display">
-                        <div class="tc-item">
-                            <label>Bug ID</label>
-                            <div class="tc-value" id="pos_bugid" contenteditable="true"></div>
-                        </div>
-                        <div class="tc-item">
-                            <label>Summary</label>
-                            <div class="tc-value" id="pos_summary" contenteditable="true"></div>
-                        </div>
-                        <div class="tc-item">
-                            <label>Steps / Text</label>
-                            <div class="tc-value" id="pos_text" contenteditable="true"></div>
-                        </div>
-                        <div class="tc-row">
-                            <div class="tc-item">
-                                <label>Expected Result</label>
-                                <div class="tc-value" id="pos_expected" contenteditable="true"></div>
-                            </div>
-                            <div class="tc-item">
-                                <label>Actual Result</label>
-                                <div class="tc-value" id="pos_actual" contenteditable="true"></div>
-                            </div>
-                        </div>
+                    <div id="positiveList" class="tc-list">
+                        <!-- Dynamic content here -->
                     </div>
                 </div>
 
@@ -160,37 +155,9 @@
                     <div class="tc-panel-header negative">
                         <span class="tc-badge negative-badge">NEGATIVE</span>
                         <p class="tc-hint">Validates that the system handles invalid inputs or edge cases gracefully.</p>
-                        <div class="tc-actions">
-                            <button class="btn-copy negative-copy" id="copyNegative">Copy</button>
-                            <button class="btn-download" id="dlNegTxt">⬇ TXT</button>
-                            <button class="btn-download excel" id="dlNegExcel">⬇ Excel</button>
-                            <button class="btn-script pw" id="dlNegPw">⬇ Playwright</button>
-                            <button class="btn-script sel" id="dlNegSel">⬇ Selenium</button>
-                        </div>
                     </div>
-                    <div class="tc-display">
-                        <div class="tc-item">
-                            <label>Bug ID</label>
-                            <div class="tc-value" id="neg_bugid" contenteditable="true"></div>
-                        </div>
-                        <div class="tc-item">
-                            <label>Summary</label>
-                            <div class="tc-value" id="neg_summary" contenteditable="true"></div>
-                        </div>
-                        <div class="tc-item">
-                            <label>Steps / Text</label>
-                            <div class="tc-value" id="neg_text" contenteditable="true"></div>
-                        </div>
-                        <div class="tc-row">
-                            <div class="tc-item">
-                                <label>Expected Result</label>
-                                <div class="tc-value" id="neg_expected" contenteditable="true"></div>
-                            </div>
-                            <div class="tc-item">
-                                <label>Actual Result</label>
-                                <div class="tc-value" id="neg_actual" contenteditable="true"></div>
-                            </div>
-                        </div>
+                    <div id="negativeList" class="tc-list">
+                        <!-- Dynamic content here -->
                     </div>
                 </div>
             </div>
@@ -204,6 +171,23 @@
                     <button class="close-btn" id="closeRaw">&times;</button>
                 </div>
                 <pre id="raw_json"></pre>
+            </div>
+        </div>
+
+        <!-- Script Overlay -->
+        <div class="overlay hidden" id="scriptOverlay">
+            <div class="glass-card script-card">
+                <div class="card-header">
+                    <h2>Playwright Script Preview</h2>
+                    <div class="header-actions">
+                        <button class="btn-copy" id="copyScript">Copy Code</button>
+                        <button class="btn-download" id="dlScriptFile">Download .py</button>
+                        <button class="close-btn" id="closeScript">&times;</button>
+                    </div>
+                </div>
+                <div class="script-view-container">
+                    <pre><code id="scriptCode" class="python-code"># AI will generate code here...</code></pre>
+                </div>
             </div>
         </div>
     </main>

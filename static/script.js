@@ -24,18 +24,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeRaw = document.getElementById('closeRaw');
 
     const testCaseOverlay = document.getElementById('testCaseOverlay');
-    const genTestCase = document.getElementById('genTestCase');
+    const genManualTC = document.getElementById('genManualTC');
+    const genPlaywrightScript = document.getElementById('genPlaywrightScript');
     const closeTestCase = document.getElementById('closeTestCase');
-    const copyPositive = document.getElementById('copyPositive');
-    const copyNegative = document.getElementById('copyNegative');
-    const dlPosTxt   = document.getElementById('dlPosTxt');
-    const dlPosExcel = document.getElementById('dlPosExcel');
-    const dlPosPw    = document.getElementById('dlPosPw');
-    const dlPosSel   = document.getElementById('dlPosSel');
-    const dlNegTxt   = document.getElementById('dlNegTxt');
-    const dlNegExcel = document.getElementById('dlNegExcel');
-    const dlNegPw    = document.getElementById('dlNegPw');
-    const dlNegSel   = document.getElementById('dlNegSel');
 
     // Tabs
     const tabPositive = document.getElementById('tabPositive');
@@ -142,13 +133,233 @@ document.addEventListener('DOMContentLoaded', () => {
         return text.trim();
     }
 
-    // --- Test Case Generator ---
-    genTestCase.addEventListener('click', () => {
+    // --- Generate Manual Testcases ---
+    genManualTC.addEventListener('click', async () => {
         if (!currentStoryData) return;
-        generateTestCases(currentStoryData);
-        switchTab('positive');
-        testCaseOverlay.classList.remove('hidden');
+        
+                const openrouterKey = document.getElementById('openrouter_api_key').value.trim();
+                
+                if (openrouterKey) {
+                    const originalText = genManualTC.innerText;
+                    genManualTC.innerText = '🤖 Generating Manual TCs...';
+                    genManualTC.disabled = true;
+                    
+                    try {
+                        const fields = currentStoryData.fields;
+                        const description = getPlainDescription(fields.description);
+                        const summary = fields.summary || '';
+                        const storyId = currentStoryData.key || '';
+
+                        const response = await fetch('/generate-ai-testcases', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                summary: summary,
+                                description: description,
+                                api_key: openrouterKey,
+                                story_id: storyId
+                            })
+                        });
+
+                if (response.ok) {
+                    const aiData = await response.json();
+                    
+                    if (aiData.choices && aiData.choices[0]) {
+                        const content = JSON.parse(aiData.choices[0].message.content);
+                        renderAITestCases(storyId, content);
+                        switchTab('positive');
+                        testCaseOverlay.classList.remove('hidden');
+                    } else {
+                        alert('Invalid response format from OpenRouter.');
+                    }
+                } else {
+                    const err = await response.json();
+                    alert(`AI Error: ${err.detail || 'Unknown error'}`);
+                }
+            } catch (err) {
+                alert('Failed to generate AI test cases.');
+            } finally {
+                genManualTC.innerText = originalText;
+                genManualTC.disabled = false;
+            }
+        } else {
+            generateTestCases(currentStoryData);
+            switchTab('positive');
+            testCaseOverlay.classList.remove('hidden');
+        }
     });
+
+    // --- Generate Playwright Scripts ---
+    genPlaywrightScript.addEventListener('click', async () => {
+        if (!currentStoryData) return;
+
+        const openrouterKey = document.getElementById('openrouter_api_key').value.trim();
+        const storyId = currentStoryData.key || 'TASK-1';
+        const fields = currentStoryData.fields;
+        const description = getPlainDescription(fields.description);
+        const summary = fields.summary || '';
+        
+        if (openrouterKey) {
+            const originalText = genPlaywrightScript.innerText;
+            genPlaywrightScript.innerText = '🤖 Coding Playwright...';
+            genPlaywrightScript.disabled = true;
+
+            try {
+                const response = await fetch('/generate-ai-python', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        summary: summary,
+                        description: description,
+                        api_key: openrouterKey,
+                        story_id: storyId
+                    })
+                });
+
+                if (response.ok) {
+                    const code = await response.text();
+                    document.getElementById('scriptCode').textContent = code;
+                    document.getElementById('scriptOverlay').classList.remove('hidden');
+                } else {
+                    const err = await response.json();
+                    alert(`AI Error: ${err.detail || 'Unknown error'}`);
+                }
+            } catch (err) {
+                alert('Failed to connect to AI server.');
+            } finally {
+                genPlaywrightScript.innerText = originalText;
+                genPlaywrightScript.disabled = false;
+            }
+        } else {
+            alert('Please provide an OpenRouter API Key to generate AI Playwright scripts.');
+        }
+    });
+
+    function renderAITestCases(key, content) {
+        const posList = document.getElementById('positiveList');
+        const negList = document.getElementById('negativeList');
+        posList.innerHTML = '';
+        negList.innerHTML = '';
+
+        if (content.test_cases && Array.isArray(content.test_cases)) {
+            content.test_cases.forEach((tc, index) => {
+                const tcEl = createTCElement(key, tc, index);
+                if (tc.type.toUpperCase() === 'POSITIVE') {
+                    posList.appendChild(tcEl);
+                } else {
+                    negList.appendChild(tcEl);
+                }
+            });
+        }
+    }
+
+    function createTCElement(key, tc, index) {
+        const div = document.createElement('div');
+        div.className = 'tc-display dynamic-tc';
+        div.innerHTML = `
+            <div class="tc-panel-header-mini">
+                <span class="tc-badge-mini ${tc.type.toLowerCase()}">${tc.type}</span>
+                <div class="tc-actions">
+                    <button class="btn-copy-mini">Copy</button>
+                    <button class="btn-download-mini txt">TXT</button>
+                    <button class="btn-download-mini excel">XLSX</button>
+                    <button class="btn-script-mini pw">PW</button>
+                </div>
+            </div>
+            <div class="tc-item">
+                <label>Summary</label>
+                <div class="tc-value tc-summary" contenteditable="true">${tc.summary}</div>
+            </div>
+            <div class="tc-item">
+                <label>Steps / Text</label>
+                <div class="tc-value tc-steps" contenteditable="true">${tc.steps}</div>
+            </div>
+            <div class="tc-row">
+                <div class="tc-item">
+                    <label>Expected Result</label>
+                    <div class="tc-value tc-expected" contenteditable="true">${tc.expected}</div>
+                </div>
+                <div class="tc-item">
+                    <label>Actual Result</label>
+                    <div class="tc-value tc-actual" contenteditable="true">[Pending]</div>
+                </div>
+            </div>
+        `;
+
+        // Event Listeners
+        div.querySelector('.btn-copy-mini').addEventListener('click', (e) => {
+            const btn = e.target;
+            const summary = div.querySelector('.tc-summary').innerText;
+            const steps = div.querySelector('.tc-steps').innerText;
+            const expected = div.querySelector('.tc-expected').innerText;
+            const actual = div.querySelector('.tc-actual').innerText;
+            const text = `Type: ${tc.type}\nSummary: ${summary}\nSteps:\n${steps}\nExpected: ${expected}\nActual: ${actual}`;
+            navigator.clipboard.writeText(text).then(() => {
+                btn.innerText = '✅';
+                setTimeout(() => btn.innerText = 'Copy', 2000);
+            });
+        });
+
+        div.querySelector('.btn-download-mini.txt').addEventListener('click', () => {
+            const summary = div.querySelector('.tc-summary').innerText;
+            const steps = div.querySelector('.tc-steps').innerText;
+            const expected = div.querySelector('.tc-expected').innerText;
+            const actual = div.querySelector('.tc-actual').innerText;
+            serverDownloadCustom(tc.type, key, summary, steps, expected, actual, 'txt');
+        });
+
+        div.querySelector('.btn-download-mini.excel').addEventListener('click', () => {
+            const summary = div.querySelector('.tc-summary').innerText;
+            const steps = div.querySelector('.tc-steps').innerText;
+            const expected = div.querySelector('.tc-expected').innerText;
+            const actual = div.querySelector('.tc-actual').innerText;
+            serverDownloadCustom(tc.type, key, summary, steps, expected, actual, 'excel');
+        });
+
+        div.querySelector('.btn-script-mini.pw').addEventListener('click', () => {
+            const summary = div.querySelector('.tc-summary').innerText;
+            const steps = div.querySelector('.tc-steps').innerText;
+            const expected = div.querySelector('.tc-expected').innerText;
+            downloadAutomationScriptCustom(tc.type, key, summary, steps, expected, 'playwright');
+        });
+
+        return div;
+    }
+
+    async function serverDownloadCustom(tcType, bugId, summary, text, expected, actual, format) {
+        const payload = { tc_type: tcType, bug_id: bugId, summary, text, expected, actual, file_format: format };
+        const response = await fetch('/download-testcase', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (response.ok) {
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const ext = format === 'excel' ? 'xlsx' : format;
+            a.download = `${bugId}_${tcType.toLowerCase()}.${ext}`;
+            a.click();
+        }
+    }
+
+    async function downloadAutomationScriptCustom(tcType, bugId, summary, text, expected, scriptType) {
+        const payload = { script_type: scriptType, tc_type: tcType, bug_id: bugId, summary, text, expected };
+        const response = await fetch('/download-automation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (response.ok) {
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `test_${bugId.toLowerCase()}_${tcType.toLowerCase()}_pw.py`;
+            a.click();
+        }
+    }
 
     function generateTestCases(data) {
         const fields = data.fields;
@@ -156,155 +367,30 @@ document.addEventListener('DOMContentLoaded', () => {
         const summary = fields.summary || '';
         const key = data.key || '';
 
-        // ===== POSITIVE TEST CASE =====
-        document.getElementById('pos_bugid').innerText = key;
-        document.getElementById('pos_summary').innerText = `[Positive] ${summary}`;
-        document.getElementById('pos_text').innerText =
-            `1. Navigate to the application.\n2. Provide valid inputs for all required fields.\n3. Submit the form / trigger the action.\n\n[Story Description]\n${description || 'No description provided.'}`;
-        document.getElementById('pos_expected').innerText =
-            `The system should process the valid input successfully and display the expected success response or output.`;
-        document.getElementById('pos_actual').innerText =
-            `[To be filled after test execution]`;
-
-        // ===== NEGATIVE TEST CASE =====
-        document.getElementById('neg_bugid').innerText = key;
-        document.getElementById('neg_summary').innerText = `[Negative] ${summary}`;
-        document.getElementById('neg_text').innerText =
-            `1. Navigate to the application.\n2. Provide invalid, empty, or boundary inputs.\n3. Attempt to submit the form / trigger the action.\n\n[Scenarios to test]\n- Leave required fields empty.\n- Enter special characters / SQL injection inputs.\n- Enter values exceeding max length.\n- Use incorrect format (e.g., invalid email, wrong date).`;
-        document.getElementById('neg_expected').innerText =
-            `The system should display appropriate validation errors, reject the input, and NOT process the invalid request.`;
-        document.getElementById('neg_actual').innerText =
-            `[To be filled after test execution]`;
+        const content = {
+            test_cases: [
+                {
+                    type: 'POSITIVE',
+                    summary: `Verify successful login/action for ${summary}`,
+                    steps: `1. Navigate to the application.\n2. Provide valid inputs.\n3. Verify success.\n\nContext:\n${description}`,
+                    expected: `Application should behave as expected according to description.`
+                },
+                {
+                    type: 'NEGATIVE',
+                    summary: `Verify error handling for ${summary}`,
+                    steps: `1. Navigate to the application.\n2. Provide invalid/empty inputs.\n3. Verify error messages.`,
+                    expected: `Application should display validation errors.`
+                }
+            ]
+        };
+        renderAITestCases(key, content);
     }
 
     // --- Copy functions ---
-    function copyTCToClipboard(prefix, btnEl) {
-        const fields = ['Bug ID', 'Summary', 'Steps / Text', 'Expected Result', 'Actual Result'];
-        const ids = [`${prefix}_bugid`, `${prefix}_summary`, `${prefix}_text`, `${prefix}_expected`, `${prefix}_actual`];
-        let text = '';
-        fields.forEach((f, i) => {
-            text += `${f}:\n${document.getElementById(ids[i]).innerText}\n\n`;
-        });
-        navigator.clipboard.writeText(text).then(() => {
-            const orig = btnEl.innerText;
-            btnEl.innerText = '✅ Copied!';
-            setTimeout(() => { btnEl.innerText = orig; }, 2000);
-        });
-    }
-
-    copyPositive.addEventListener('click', () => copyTCToClipboard('pos', copyPositive));
-    copyNegative.addEventListener('click', () => copyTCToClipboard('neg', copyNegative));
+    // Dynamic test cases handle their own copying and downloading.
 
     // --- Get field values from DOM ---
-    function getTCFields(prefix) {
-        return {
-            bugId:    document.getElementById(`${prefix}_bugid`).innerText.trim(),
-            summary:  document.getElementById(`${prefix}_summary`).innerText.trim(),
-            text:     document.getElementById(`${prefix}_text`).innerText.trim(),
-            expected: document.getElementById(`${prefix}_expected`).innerText.trim(),
-            actual:   document.getElementById(`${prefix}_actual`).innerText.trim(),
-        };
-    }
-
-    // --- Server-side download ---
-    async function serverDownload(prefix, tcType, fileFormat) {
-        const f = getTCFields(prefix);
-        const payload = {
-            tc_type:   tcType,
-            bug_id:    f.bugId,
-            summary:   f.summary,
-            text:      f.text,
-            expected:  f.expected,
-            actual:    f.actual,
-            file_format: fileFormat
-        };
-
-        try {
-            const response = await fetch('/download-testcase', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (!response.ok) {
-                const err = await response.json();
-                alert(`Download failed: ${err.detail || 'Unknown error'}`);
-                return;
-            }
-
-            // Get filename from Content-Disposition header
-            const disposition = response.headers.get('Content-Disposition') || '';
-            const match = disposition.match(/filename="?([^"]+)"?/);
-            const filename = match ? match[1] : `testcase_${tcType.toLowerCase()}.${fileFormat}`;
-
-            const blob = await response.blob();
-            const url  = URL.createObjectURL(blob);
-            const a    = document.createElement('a');
-            a.href     = url;
-            a.download = filename;
-            a.style.display = 'none';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch (err) {
-            alert(`Download error: ${err.message}`);
-        }
-    }
-
-    dlPosTxt.addEventListener('click', () => serverDownload('pos', 'POSITIVE', 'txt'));
-    dlPosExcel.addEventListener('click', () => serverDownload('pos', 'POSITIVE', 'excel'));
-    dlNegTxt.addEventListener('click', () => serverDownload('neg', 'NEGATIVE', 'txt'));
-    dlNegExcel.addEventListener('click', () => serverDownload('neg', 'NEGATIVE', 'excel'));
-
-    // --- Automation Download Logic ---
-    async function downloadAutomationScript(prefix, tcType, scriptType) {
-        const f = getTCFields(prefix);
-        const payload = {
-            script_type: scriptType,
-            tc_type: tcType,
-            bug_id: f.bugId,
-            summary: f.summary,
-            text: f.text,
-            expected: f.expected
-        };
-
-        try {
-            const response = await fetch('/download-automation', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (!response.ok) {
-                const err = await response.json();
-                alert(`Script Generation failed: ${err.detail || 'Unknown error'}`);
-                return;
-            }
-
-            const disposition = response.headers.get('Content-Disposition') || '';
-            const match = disposition.match(/filename="?([^"]+)"?/);
-            const filename = match ? match[1] : `testcase_${scriptType}.py`;
-
-            const blob = await response.blob();
-            const url  = URL.createObjectURL(blob);
-            const a    = document.createElement('a');
-            a.href     = url;
-            a.download = filename;
-            a.style.display = 'none';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch(err) {
-            alert(`Download error: ${err.message}`);
-        }
-    }
-
-    dlPosPw.addEventListener('click', () => downloadAutomationScript('pos', 'POSITIVE', 'playwright'));
-    dlPosSel.addEventListener('click', () => downloadAutomationScript('pos', 'POSITIVE', 'selenium'));
-    dlNegPw.addEventListener('click', () => downloadAutomationScript('neg', 'NEGATIVE', 'playwright'));
-    dlNegSel.addEventListener('click', () => downloadAutomationScript('neg', 'NEGATIVE', 'selenium'));
+    // Removed legacy UI handlers.
 
     // --- Overlay logic ---
     closeTestCase.addEventListener('click', () => testCaseOverlay.classList.add('hidden'));
@@ -316,6 +402,58 @@ document.addEventListener('DOMContentLoaded', () => {
     closeRaw.addEventListener('click', () => rawOverlay.classList.add('hidden'));
     rawOverlay.addEventListener('click', (e) => {
         if (e.target === rawOverlay) rawOverlay.classList.add('hidden');
+    });
+
+    // --- Password Visibility Toggle ---
+    document.querySelectorAll('.toggle-pwd').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const targetId = btn.getAttribute('data-target');
+            const input = document.getElementById(targetId);
+            if (input.type === 'password') {
+                input.type = 'text';
+                btn.innerText = '👓';
+            } else {
+                input.type = 'password';
+                btn.innerText = '👁️';
+            }
+        });
+    });
+
+    // --- Local Storage Management ---
+    const storageKeys = ['project_url', 'email', 'api_key', 'openrouter_api_key'];
+    
+    // Load stored values
+    storageKeys.forEach(key => {
+        const storedValue = localStorage.getItem(`jira_fetcher_${key}`);
+        if (storedValue) {
+            const el = document.getElementById(key);
+            if (el) el.value = storedValue;
+        }
+    });
+
+    // Save on change
+    storageKeys.forEach(key => {
+        const el = document.getElementById(key);
+        if (el) {
+            el.addEventListener('input', () => {
+                localStorage.setItem(`jira_fetcher_${key}`, el.value);
+            });
+        }
+    });
+
+    // --- Sync OpenRouter Keys ---
+    const mainOpenRouterInput = document.getElementById('openrouter_api_key');
+    const overlayOpenRouterInput = document.getElementById('overlay_openrouter_key');
+
+    // Initial sync
+    overlayOpenRouterInput.value = mainOpenRouterInput.value;
+
+    mainOpenRouterInput.addEventListener('input', () => {
+        overlayOpenRouterInput.value = mainOpenRouterInput.value;
+    });
+    overlayOpenRouterInput.addEventListener('input', () => {
+        mainOpenRouterInput.value = overlayOpenRouterInput.value;
+        localStorage.setItem('jira_fetcher_openrouter_api_key', overlayOpenRouterInput.value);
     });
 
     // --- Helpers ---
@@ -334,5 +472,44 @@ document.addEventListener('DOMContentLoaded', () => {
         emptyState.classList.add('hidden');
         storyContent.classList.add('hidden');
         errorContainer.classList.add('hidden');
+    }
+    // --- Script Overlay Logic ---
+    const scriptOverlay = document.getElementById('scriptOverlay');
+    const closeScript = document.getElementById('closeScript');
+    const copyScript = document.getElementById('copyScript');
+    const dlScriptFile = document.getElementById('dlScriptFile');
+
+    if (closeScript) {
+        closeScript.addEventListener('click', () => scriptOverlay.classList.add('hidden'));
+    }
+    if (scriptOverlay) {
+        scriptOverlay.addEventListener('click', (e) => {
+            if (e.target === scriptOverlay) scriptOverlay.classList.add('hidden');
+        });
+    }
+
+    if (copyScript) {
+        copyScript.addEventListener('click', () => {
+            const code = document.getElementById('scriptCode').textContent;
+            navigator.clipboard.writeText(code).then(() => {
+                const orig = copyScript.innerText;
+                copyScript.innerText = '✅ Copied!';
+                setTimeout(() => copyScript.innerText = orig, 2000);
+            });
+        });
+    }
+
+    if (dlScriptFile) {
+        dlScriptFile.addEventListener('click', () => {
+            const code = document.getElementById('scriptCode').textContent;
+            const storyId = document.getElementById('res_key').textContent || 'TASK';
+            const blob = new Blob([code], { type: 'text/x-python' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `test_${storyId.toLowerCase().replace('-', '_')}_pw.py`;
+            a.click();
+            URL.revokeObjectURL(url);
+        });
     }
 });

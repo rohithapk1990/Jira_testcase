@@ -1,0 +1,15 @@
+.env
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+env/
+venv/
+ENV/
+*.xlsx
+*.csv
+*.txt
+test_*_pw.py
+test_*_sel.py
+test_*_ai_pw.py
